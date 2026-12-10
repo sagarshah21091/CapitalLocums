@@ -225,6 +225,7 @@ class ShiftDetail {
     required this.status,
     required this.summary,
     required this.locumRole,
+    required this.travelExpenses,
     this.lunchBreakMinutes,
     this.postcode,
     this.dispensingSystem,
@@ -254,6 +255,7 @@ class ShiftDetail {
   final String status;
   final String summary;
   final String locumRole;
+  final String travelExpenses;
   final int? lunchBreakMinutes;
   final String? postcode;
   final String? dispensingSystem;
@@ -308,6 +310,9 @@ class ShiftDetail {
       status: _shiftJsonString(json['status']).toLowerCase(),
       summary: _shiftJsonString(json['summary']),
       locumRole: _shiftJsonString(json['locum_role'] ?? json['locumRole']),
+      travelExpenses: _shiftJsonString(
+        json['travel_expenses'] ?? json['travelExpenses'],
+      ),
       lunchBreakMinutes: _shiftJsonNumNullable(json['lunch_break_minutes'])
           ?.toInt(),
       postcode: optionalField('postcode'),

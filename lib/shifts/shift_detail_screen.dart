@@ -204,6 +204,12 @@ class _ShiftDetailScreenState extends ConsumerState<ShiftDetailScreen> {
                   iconColor: const Color(0xFFFF9800),
                 ),
                 _InfoGridItem(
+                  label: 'TRAVEL EXPENSES',
+                  value: ShiftDetail.displayText(shift.travelExpenses),
+                  icon: Icons.directions_car_outlined,
+                  iconColor: BrandColors.primaryBlue,
+                ),
+                _InfoGridItem(
                   label: 'LUNCH BREAK',
                   value: shift.apiLunchBreakText,
                   icon: Icons.free_breakfast_outlined,
@@ -275,7 +281,7 @@ class _ShiftDetailScreenState extends ConsumerState<ShiftDetailScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    ShiftDetail.displayText(shift.location),
+                    ShiftDetail.displayText(shift.address),
                     style: TextStyle(
                       fontSize: 14,
                       color: Colors.grey.shade800,
