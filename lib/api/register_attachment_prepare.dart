@@ -6,14 +6,7 @@ import 'package:image/image.dart' as img;
 /// Target size per raster once we decide re-encoding helps (six files in one POST).
 const _kTargetBytesPerRaster = 380 * 1024;
 
-const _rasterExtensions = [
-  '.jpg',
-  '.jpeg',
-  '.png',
-  '.webp',
-  '.bmp',
-  '.gif',
-];
+const _rasterExtensions = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.gif'];
 
 img.Image _resizeToMaxSide(img.Image src, int maxSide) {
   if (src.width <= maxSide && src.height <= maxSide) {
@@ -72,18 +65,27 @@ String? _basenameFromPath(String path) {
   if (trimmed.isEmpty) return null;
   final parts = trimmed.split(RegExp(r'[/\\]'));
   final base = parts.isEmpty ? trimmed : parts.last;
-  if (base.isEmpty || !_hasRasterExtension(base.toLowerCase())) {
-    return null;
-  }
-  return base;
+  return base.isEmpty ? null : base;
 }
 
 img.Image? _tryDecodeRaster(Uint8List bytes) {
-  return img.decodeImage(bytes) ??
-      img.decodeJpg(bytes) ??
-      img.decodePng(bytes) ??
-      img.decodeGif(bytes) ??
-      img.decodeWebP(bytes);
+  final decoders = <img.Image? Function()>[
+    () => img.decodeImage(bytes),
+    () => img.decodeJpg(bytes),
+    () => img.decodePng(bytes),
+    () => img.decodeGif(bytes),
+    () => img.decodeWebP(bytes),
+  ];
+
+  for (final decode in decoders) {
+    try {
+      final decoded = decode();
+      if (decoded != null) return decoded;
+    } on img.ImageException {
+      // A decoder may throw for a different format or a non-image document.
+    }
+  }
+  return null;
 }
 
 /// Multipart filename the API accepts for raster uploads.
@@ -108,11 +110,7 @@ String _rasterOutputName(String rawName, {String? sniffedName}) {
   return trimmed;
 }
 
-XFile _xFileWithName(XFile file, Uint8List bytes, String name) {
-  final path = file.path.trim();
-  if (path.isNotEmpty) {
-    return XFile(path, name: name);
-  }
+XFile _xFileWithName(Uint8List bytes, String name) {
   return XFile.fromData(bytes, name: name);
 }
 
@@ -120,12 +118,16 @@ XFile _xFileWithName(XFile file, Uint8List bytes, String name) {
 Future<String> resolveRegisterMultipartFilename(XFile file) async {
   final current = file.name.trim();
   if (current.isNotEmpty && !_isGenericUploadName(current)) {
-    return _rasterOutputName(current);
+    return _hasRasterExtension(current.toLowerCase())
+        ? _rasterOutputName(current)
+        : current;
   }
 
   final fromPath = _basenameFromPath(file.path);
   if (fromPath != null) {
-    return fromPath;
+    return _hasRasterExtension(fromPath.toLowerCase())
+        ? _rasterOutputName(fromPath)
+        : fromPath;
   }
 
   final bytes = await file.readAsBytes();
@@ -168,15 +170,8 @@ Future<XFile> prepareRegisterAttachmentForUpload(XFile file) async {
   final decoded = _tryDecodeRaster(bytes);
 
   if (decoded == null) {
-    final fixedName = _rasterOutputName(
-      pathName ?? rawName,
-      sniffedName: sniffed,
-    );
-    if (sniffed != null || pathName != null) {
-      if (fixedName == rawName && pathName == null) {
-        return file;
-      }
-      return _xFileWithName(file, bytes, fixedName);
+    if (sniffed != null) {
+      return _xFileWithName(bytes, sniffed);
     }
     return file;
   }
@@ -189,7 +184,7 @@ Future<XFile> prepareRegisterAttachmentForUpload(XFile file) async {
     if (outName == rawName && pathName == null) {
       return file;
     }
-    return _xFileWithName(file, bytes, outName);
+    return _xFileWithName(bytes, outName);
   }
 
   var maxSide = 1280;
@@ -201,7 +196,7 @@ Future<XFile> prepareRegisterAttachmentForUpload(XFile file) async {
     canvas = _resizeToMaxSide(decoded, maxSide);
     best = Uint8List.fromList(img.encodeJpg(canvas, quality: quality));
     if (best.isEmpty) {
-      return _xFileWithName(file, bytes, outName);
+      return _xFileWithName(bytes, outName);
     }
     if (best.length <= _kTargetBytesPerRaster || maxSide <= 480) {
       break;
@@ -213,7 +208,7 @@ Future<XFile> prepareRegisterAttachmentForUpload(XFile file) async {
   /// Match Postman: never upload processed bytes heavier than what the user picked.
   /// (PNG logos especially become larger when forced through JPEG.)
   if (best.length >= bytes.length) {
-    return _xFileWithName(file, bytes, outName);
+    return _xFileWithName(bytes, outName);
   }
 
   return XFile.fromData(best, name: outName);
